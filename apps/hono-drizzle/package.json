@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "license": "MIT",
+  "packageManager": "pnpm@12.15.0",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -11,8 +12,8 @@
     "start": "node dist/hono-drizzle/src/index.js"
   },
   "dependencies": {
-    "@auditstream/drizzle": "^0.2.1",
-    "@auditstream/node": "^0.2.1",
+    "@auditstream/drizzle": "^0.6.0",
+    "@auditstream/node": "^0.6.0",
     "@hono/node-server": "2.1.11",
     "drizzle-orm": "0.45.4",
     "hono": "4.13.20",

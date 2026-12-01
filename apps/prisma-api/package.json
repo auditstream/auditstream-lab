@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "license": "MIT",
+  "packageManager": "pnpm@12.15.0",
   "scripts": {
     "prisma:generate": "prisma generate --config prisma.config.ts",
     "prisma:migrate": "prisma migrate deploy --config prisma.config.ts",
@@ -12,8 +13,8 @@
     "start": "node dist/prisma-api/src/index.js"
   },
   "dependencies": {
-    "@auditstream/node": "^0.2.1",
-    "@auditstream/prisma": "^0.2.1",
+    "@auditstream/node": "^0.6.0",
+    "@auditstream/prisma": "^0.6.0",
     "@hono/node-server": "2.1.11",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
