@@ -12,8 +12,8 @@
     "start": "node dist/hono-drizzle/src/index.js"
   },
   "dependencies": {
-    "@auditstream/drizzle": "^0.6.0",
-    "@auditstream/node": "^0.6.0",
+    "@auditstream/drizzle": "^0.7.0",
+    "@auditstream/node": "^0.7.0",
     "@hono/node-server": "2.1.11",
     "drizzle-orm": "0.45.4",
     "hono": "4.13.20",
