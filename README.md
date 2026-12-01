@@ -7,7 +7,7 @@ Live sandbox and consumer verification lab for [Auditstream](https://auditstream
 - **Infrastructure (`docker-compose.yml` + `docker/init/`)**:
   - PostgreSQL (`PG_VERSION=19` by default; compatible with `15` through `19`, with version-scoped `PGDATA=/var/lib/postgresql/pg${PG_VERSION}` inside `pg_data`).
   - PgBouncer `1.26` (`POOL_MODE=transaction`, `DEFAULT_POOL_SIZE=6`, `MAX_PREPARED_STATEMENTS=200`, `AUTH_TYPE=scram-sha-256`).
-  - Least-privilege roles provisioned on boot: `auditstream_owner` (`NOLOGIN`, owns the `auditstream` schema) and `app_user` (`LOGIN`, runtime application role with `SELECT`-only on `auditstream.changes` and `EXECUTE` on `auditstream.log_event`).
+  - Least-privilege runtime role `app_user` (`LOGIN`), provisioned on boot. The migration of `auditstream init --app-role app_user` creates the owner role of each database and grants `app_user` only `SELECT` on `auditstream.changes` and `EXECUTE` on `auditstream.log_event`.
   - Two isolated databases: `lab_drizzle` and `lab_prisma`.
 - **Two live HTTP consumer apps (`apps/`)**:
   - `apps/hono-drizzle`: Hono + Drizzle ORM + `@auditstream/node/hono` + `@auditstream/drizzle/pg` (`wrapPgPool`), covering CRUD, excluded-column no-op updates (`password_hash`), delegated `ai_agent` + `onBehalfOf`, nested `SAVEPOINT` + rollback + full transaction rollback, direct raw `pool.query`, `audit.log()`, and an allowlisted `GET /activity` BFF feed.
@@ -15,13 +15,13 @@ Live sandbox and consumer verification lab for [Auditstream](https://auditstream
 - **Isolated staging (`scripts/bootstrap.sh`)**:
   - Stages clean consumer copies into `.tmp/run/` so tracked files in `apps/` stay clean and `node_modules/@auditstream/*` never links to sibling monorepo directories.
   - Writes a per-app `pnpm-workspace.yaml` (`packages: ["."]`) and `.npmrc` (`registry=${NPM_REGISTRY}`) before running `pnpm install --no-frozen-lockfile`.
-  - Runs real `auditstream init` (`--migrations drizzle` and `--migrations prisma`), applies the generated migrations, grants least-privilege runtime permissions to `app_user`, and verifies both databases with `auditstream verify`.
+  - Runs real `auditstream init --app-role app_user` (`--migrations drizzle` and `--migrations prisma`), applies the generated migrations, grants `app_user` access to the application tables, and verifies both databases with `auditstream verify`.
 
 ## Prerequisites
 
 - Docker & Docker Compose v2
 - Bash (`3.2+` including stock macOS `/bin/bash`)
-- Node.js `22.12+` and `pnpm 10.26+`
+- Node.js `22.12+` and pnpm 12 (the apps declare `packageManager: pnpm@12.15.0`)
 - `psql`, `curl`, `jq`, `tar`, `xz`, `realpath`, and `sha256sum` (or `shasum`)
 
 ## Quickstart (published artifacts)
@@ -38,7 +38,7 @@ Live sandbox and consumer verification lab for [Auditstream](https://auditstream
    ./scripts/bootstrap.sh
    ```
 
-3. Run the automated end-to-end smoke suite (starts both HTTP servers via PgBouncer as `app_user`, exercises all flows, checks tamper resistance and pooled PgBouncer `pg_prepared_statements`, and verifies `auditstream status`, `verify`, `history` including `--diff` when supported by the CLI binary plus `--format json`, and `export`):
+3. Run the automated end-to-end smoke suite (starts both HTTP servers via PgBouncer as `app_user`, exercises all flows, checks tamper resistance and pooled PgBouncer `pg_prepared_statements`, and verifies `auditstream status`, `verify`, `history` including `--diff` and `--format json`, and `export`):
 
    ```sh
    ./scripts/smoke-interactive.sh
@@ -49,6 +49,10 @@ Live sandbox and consumer verification lab for [Auditstream](https://auditstream
    ```sh
    node --test tests/shared.test.ts tests/soak.test.ts
    ```
+
+## Continuous integration
+
+[`ci.yml`](.github/workflows/ci.yml) runs the unit tests on Node 22.12 and 26, and the bootstrap, the smoke suite and a 30-second soak on PostgreSQL 15, 17 and 19 with the latest published CLI and packages. It runs on every pull request and once a week; a manual run can pin the CLI version.
 
 ## Testing local release candidates
 
@@ -72,7 +76,7 @@ Override defaults via the shell or a local `.env` file (see [`.env.example`](.en
 - `PG_VERSION`, `PG_PORT`, `PGBOUNCER_PORT`, `PG_ADMIN_PASSWORD`, `APP_USER_PASSWORD`, `HONO_PORT`, `PRISMA_PORT`
 - `AUDITSTREAM_BIN`: path to a local executable `auditstream` binary (honored by `bootstrap.sh`, `smoke-interactive.sh`, and `soak/run.sh`).
 - `AUDITSTREAM_JS_TGZ_DIR`: directory containing packed `@auditstream/{node,drizzle,prisma}` `.tgz` tarballs (honored by `bootstrap.sh`).
-- `AUDITSTREAM_VERSION`: pin a specific GitHub Release version such as `0.1.0` instead of `latest` (cached separately per version under `.tmp/bin/`; honored by `bootstrap.sh`, `smoke-interactive.sh`, and `soak/run.sh`).
+- `AUDITSTREAM_VERSION`: pin a specific GitHub Release version, `0.2.2` or newer, such as `0.2.4` instead of `latest` (cached separately per version under `.tmp/bin/`; honored by `bootstrap.sh`, `smoke-interactive.sh`, and `soak/run.sh`).
 - `AUDITSTREAM_FORCE_DOWNLOAD=1`: re-download the GitHub Release binary even if already cached (honored by `bootstrap.sh`, `smoke-interactive.sh`, and `soak/run.sh`).
 - `NPM_REGISTRY`: override the npm registry URL written into staged `.npmrc` files (default `https://registry.npmjs.org/`).
 
@@ -146,8 +150,6 @@ PRISMA_URL="postgresql://postgres:postgres_dev_password@127.0.0.1:5432/lab_prism
 
 (cd .tmp/run/hono-drizzle && "$CLI" --database-url "$DRIZZLE_URL" status)
 (cd .tmp/run/hono-drizzle && "$CLI" --database-url "$DRIZZLE_URL" verify)
-# `--diff` requires auditstream CLI builds with diff output support (v0.2.0+ / main);
-# on v0.1.0, use `--format json` to inspect full `before`/`after` row snapshots.
 (cd .tmp/run/hono-drizzle && "$CLI" --database-url "$DRIZZLE_URL" history --table public.invoice --diff)
 (cd .tmp/run/hono-drizzle && "$CLI" --database-url "$DRIZZLE_URL" history --table public.invoice --format json)
 (cd .tmp/run/hono-drizzle && "$CLI" --database-url "$DRIZZLE_URL" export --format jsonl)

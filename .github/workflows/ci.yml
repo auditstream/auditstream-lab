@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      auditstream_version:
+        description: CLI version (empty for the latest release)
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  unit:
+    name: unit (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22.12", "26"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node --experimental-strip-types --test tests/shared.test.ts tests/soak.test.ts
+
+  lab:
+    name: lab (PostgreSQL ${{ matrix.postgres }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: ["15", "17", "19"]
+    env:
+      PG_VERSION: ${{ matrix.postgres }}
+      AUDITSTREAM_VERSION: ${{ inputs.auditstream_version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: apps/hono-drizzle/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - run: docker compose up -d --wait
+      - run: ./scripts/bootstrap.sh
+      - run: ./scripts/smoke-interactive.sh
+      - name: Soak for 30 seconds
+        run: |
+          status=0
+          ./soak/run.sh --duration 30 --concurrency 20 --out soak-report.md || status=$?
+          if [ -f soak-report.md ]; then cat soak-report.md >> "$GITHUB_STEP_SUMMARY"; fi
+          exit "$status"
+      - name: Show container logs
+        if: failure()
+        run: docker compose logs --tail 100

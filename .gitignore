@@ -1,4 +1,4 @@
-# Secrets and local cloud credentials (Neon, Supabase, Postgres)
+# Secrets and local cloud credentials (Neon, Supabase, PostgreSQL)
 .env
 .env.*
 !.env.example

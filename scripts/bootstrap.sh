@@ -72,7 +72,7 @@ wait_for_sql "PgBouncer (lab_prisma)" "$APP_URL_PRISMA"
 
 reset_database() {
   local db_url="$1"
-  # Reuse roles (never drop auditstream_owner or app_user) so PgBouncer never holds stale role OIDs.
+  # Reuse roles (never drop app_user) so PgBouncer never holds stale role OIDs.
   psql -X "$db_url" -v ON_ERROR_STOP=1 -q <<'EOSQL'
 DROP SCHEMA IF EXISTS auditstream CASCADE;
 DROP SCHEMA IF EXISTS drizzle CASCADE;
@@ -83,11 +83,9 @@ EOSQL
 
 grant_runtime_privileges() {
   local db_url="$1"
-  # Least-privilege runtime role: SELECT-only on auditstream.changes + EXECUTE on log_event.
+  # Application tables only: the migration of `init --app-role app_user` grants the history
+  # privileges (USAGE, SELECT on auditstream.changes, EXECUTE on log_event).
   psql -X "$db_url" -v ON_ERROR_STOP=1 -q <<'EOSQL'
-GRANT USAGE ON SCHEMA auditstream TO app_user;
-GRANT SELECT ON auditstream.changes TO app_user;
-GRANT EXECUTE ON FUNCTION auditstream.log_event(text, jsonb, jsonb) TO app_user;
 GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE ON public.invoice, public.line_item TO app_user;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_user;
 EOSQL
@@ -219,7 +217,8 @@ bootstrap_app() {
       --migrations "$migration_mode" \
       --table public.invoice \
       --table public.line_item \
-      --exclude public.invoice.password_hash
+      --exclude public.invoice.password_hash \
+      --app-role app_user
     DATABASE_URL="$admin_url" pnpm run "$migrate_script"
   )
   grant_runtime_privileges "$admin_url"
