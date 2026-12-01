@@ -76,7 +76,7 @@ Override defaults via the shell or a local `.env` file (see [`.env.example`](.en
 - `PG_VERSION`, `PG_PORT`, `PGBOUNCER_PORT`, `PG_ADMIN_PASSWORD`, `APP_USER_PASSWORD`, `HONO_PORT`, `PRISMA_PORT`
 - `AUDITSTREAM_BIN`: path to a local executable `auditstream` binary (honored by `bootstrap.sh`, `smoke-interactive.sh`, and `soak/run.sh`).
 - `AUDITSTREAM_JS_TGZ_DIR`: directory containing packed `@auditstream/{node,drizzle,prisma}` `.tgz` tarballs (honored by `bootstrap.sh`).
-- `AUDITSTREAM_VERSION`: pin a specific GitHub Release version, `0.2.0` or newer, such as `0.2.4` instead of `latest` (cached separately per version under `.tmp/bin/`; honored by `bootstrap.sh`, `smoke-interactive.sh`, and `soak/run.sh`).
+- `AUDITSTREAM_VERSION`: pin a specific GitHub Release version, `0.2.2` or newer, such as `0.2.4` instead of `latest` (cached separately per version under `.tmp/bin/`; honored by `bootstrap.sh`, `smoke-interactive.sh`, and `soak/run.sh`).
 - `AUDITSTREAM_FORCE_DOWNLOAD=1`: re-download the GitHub Release binary even if already cached (honored by `bootstrap.sh`, `smoke-interactive.sh`, and `soak/run.sh`).
 - `NPM_REGISTRY`: override the npm registry URL written into staged `.npmrc` files (default `https://registry.npmjs.org/`).
 
