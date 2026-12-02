@@ -1,0 +1,7 @@
+[capture]
+tables = ["public.invoice", "public.line_item"]
+exclude = ["public.invoice.password_hash"]
+
+[migrations]
+format = "sql"
+dir = "migrations"

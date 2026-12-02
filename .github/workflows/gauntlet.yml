@@ -1,0 +1,91 @@
+name: Gauntlet
+
+on:
+  workflow_dispatch:
+    inputs:
+      cli_version:
+        description: CLI release to test, such as 0.2.5 (empty for the latest release)
+        required: false
+        type: string
+      cli_ref:
+        description: Branch, tag or commit of auditstream/auditstream to build the CLI from, instead of a release
+        required: false
+        type: string
+      js_version:
+        description: "@auditstream/* version to install from npm, such as 0.7.1 (empty for the versions the apps resolve)"
+        required: false
+        type: string
+      pg_versions:
+        description: PostgreSQL majors, comma-separated, run one after another
+        required: false
+        default: "15,17,19"
+        type: string
+      soak_seconds:
+        description: Soak duration for each PostgreSQL version, in seconds
+        required: false
+        default: "120"
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  gauntlet:
+    name: gauntlet
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out the engine
+        if: inputs.cli_ref != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: auditstream/auditstream
+          ref: ${{ inputs.cli_ref }}
+          path: .tmp/engine
+          persist-credentials: false
+      - name: Build the CLI
+        id: cli
+        if: inputs.cli_ref != ''
+        working-directory: .tmp/engine
+        run: |
+          toolchain="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$toolchain" --profile minimal
+          cargo +"$toolchain" build --release --locked -p auditstream
+          echo "bin=${PWD}/target/release/auditstream" >> "$GITHUB_OUTPUT"
+          echo "source=built from auditstream/auditstream@$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: apps/hono-drizzle/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: Run the gauntlet
+        env:
+          AUDITSTREAM_BIN: ${{ steps.cli.outputs.bin }}
+          AUDITSTREAM_VERSION: ${{ inputs.cli_version }}
+          GAUNTLET_CLI_SOURCE: ${{ steps.cli.outputs.source }}
+          JS_VERSION: ${{ inputs.js_version }}
+          PG_VERSIONS: ${{ inputs.pg_versions }}
+          SOAK_SECONDS: ${{ inputs.soak_seconds }}
+        run: |
+          set -- --pg-versions "$PG_VERSIONS" --soak-seconds "$SOAK_SECONDS" --report release-verification-report.md
+          if [ -n "$JS_VERSION" ]; then set -- "$@" --js-version "$JS_VERSION"; fi
+          status=0
+          ./gauntlet.sh "$@" || status=$?
+          if [ -f release-verification-report.md ]; then cat release-verification-report.md >> "$GITHUB_STEP_SUMMARY"; fi
+          exit "$status"
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-verification-report
+          path: release-verification-report.md
+          if-no-files-found: warn
